@@ -45,8 +45,8 @@ npx serve .
 ## 技术栈
 
 - 纯 HTML / CSS / JavaScript，无框架
-- [pako](https://github.com/nicedoc/pako) — zlib 压缩
-- [qrcode-generator](https://github.com/nicedoc/qrcode-generator) — QR 码生成
+- [pako](https://github.com/nodeca/pako) — zlib 压缩
+- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) — QR 码生成
 
 ## License
 

@@ -3,12 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="电脑输入文字，手机扫码带走。无需登录，无需安装。">
+    <meta name="description" content="电脑和手机扫码互传文字，打开网页即可发送和复制，无需登录或安装。">
     <meta name="theme-color" content="#fafafa">
     <title>快传 QuickPaste</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
+        [hidden] { display: none !important; }
 
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
@@ -19,7 +20,7 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            padding: 80px 20px 40px;
+            padding: clamp(36px, 8vh, 80px) 20px 40px;
         }
 
         .container {
@@ -34,11 +35,48 @@
             letter-spacing: -0.5px;
         }
 
-        .subtitle {
-            color: #888;
+        button {
+            font: inherit;
+            color: inherit;
+            cursor: pointer;
+            border: 0;
+            background: none;
+        }
+
+        button:focus-visible {
+            outline: 2px solid #1a1a1a;
+            outline-offset: 3px;
+        }
+
+        .directions {
+            display: flex;
+            background: #ededed;
+            border-radius: 14px;
+            padding: 4px;
+            margin: 24px auto 0;
+        }
+
+        .directions button {
+            flex: 1;
+            min-height: 44px;
             font-size: 15px;
-            margin-top: 8px;
-            margin-bottom: 40px;
+            font-weight: 500;
+            border-radius: 10px;
+            color: #606060;
+        }
+
+        .directions button[aria-pressed="true"] {
+            background: #fff;
+            color: #1a1a1a;
+            font-weight: 600;
+            box-shadow: 0 1px 4px #0002;
+        }
+
+        .subtitle {
+            color: #606060;
+            font-size: 15px;
+            line-height: 1.6;
+            margin: 20px 0;
         }
 
         textarea {
@@ -47,7 +85,7 @@
             padding: 16px;
             border: 2px solid #e8e8e8;
             border-radius: 12px;
-            font-size: 15px;
+            font-size: 16px;
             line-height: 1.7;
             resize: vertical;
             font-family: inherit;
@@ -57,25 +95,42 @@
         }
 
         textarea:focus { border-color: #1a1a1a; }
-        textarea::placeholder { color: #ccc; }
+        textarea::placeholder { color: #888; }
+
+        .editor-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            min-height: 40px;
+        }
+
+        .action {
+            font-size: 14px;
+            color: #555;
+            padding: 10px 12px;
+            min-height: 44px;
+        }
+
+        .action:hover { text-decoration: underline; }
+        #clear { padding-left: 2px; }
+        #clear:disabled { visibility: hidden; }
 
         .counter {
-            text-align: right;
-            margin-top: 8px;
             font-size: 13px;
-            color: #bbb;
+            color: #707070;
+            font-variant-numeric: tabular-nums;
             transition: color 0.2s;
         }
 
-        .counter.warning { color: #e67e22; }
-        .counter.over { color: #e74c3c; font-weight: 500; }
+        .counter.warning { color: #975309; }
+        .counter.over { color: #b5291b; font-weight: 500; }
 
         .btn {
             display: inline-flex;
             align-items: center;
             justify-content: center;
             padding: 14px 40px;
-            margin-top: 24px;
+            margin-top: 4px;
             background: #1a1a1a;
             color: #fff;
             border: none;
@@ -92,36 +147,41 @@
 
         .btn:disabled {
             background: #e0e0e0;
-            color: #aaa;
+            color: #727272;
             cursor: not-allowed;
             transform: none;
         }
 
-        #qr-area {
-            margin-top: 40px;
-            padding-top: 40px;
-            border-top: 1px solid #eee;
-            display: none;
+        #editor:not([hidden]) + #qr-area {
+            margin-top: 28px;
+            padding-top: 28px;
+            border-top: 1px solid #e8e8e8;
         }
 
         #qr-code img {
-            width: 260px;
-            height: 260px;
+            display: block;
+            margin: 0 auto;
+            width: min(284px, 100%);
+            height: auto;
+            border-radius: 12px;
+            border: 1px solid #e8e8e8;
             image-rendering: pixelated;
             image-rendering: -moz-crisp-edges;
         }
 
         .qr-hint {
-            color: #bbb;
+            color: #666;
             font-size: 13px;
-            margin-top: 16px;
+            margin-top: 12px;
         }
+
+        #retry, #copy-link { margin-top: 6px; }
 
         .text-display {
             background: #fff;
             border: 2px solid #e8e8e8;
             border-radius: 12px;
-            padding: 24px;
+            padding: 20px;
             text-align: left;
             font-size: 16px;
             line-height: 1.8;
@@ -153,7 +213,9 @@
             opacity: 0;
             transition: all 0.3s ease;
             pointer-events: none;
-            white-space: nowrap;
+            width: max-content;
+            max-width: 92%;
+            text-align: center;
         }
 
         .toast.show {
@@ -172,193 +234,416 @@
         }
 
         .privacy {
-            margin-top: 60px;
-            font-size: 12px;
-            color: #ccc;
+            margin-top: 28px;
+            font-size: 13px;
+            line-height: 1.6;
+            color: #707070;
         }
 
         @media (max-width: 480px) {
             body { padding: 40px 16px 32px; }
             h1 { font-size: 26px; }
             textarea { height: 150px; }
+            .btn { width: 100%; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            * { transition: none !important; }
         }
     </style>
 </head>
 <body>
-
-    <div class="container" id="sender" style="display:none">
+    <main class="container">
         <h1>快传 QuickPaste</h1>
-        <p class="subtitle">电脑输入文字，手机扫码带走</p>
-        <textarea id="input" placeholder="在这里输入要传输的文字..."></textarea>
-        <div class="counter" id="counter">0 / 1000</div>
-        <button class="btn" id="generate" disabled>生成二维码</button>
-        <div id="qr-area">
-            <div id="qr-code"></div>
-            <p class="qr-hint">打开手机相机，扫码即可查看并复制</p>
+        <div class="directions" id="directions" role="group" aria-label="传输方向" hidden>
+            <button id="to-phone" aria-pressed="true">电脑 → 手机</button>
+            <button id="to-pc" aria-pressed="false">手机 → 电脑</button>
         </div>
-        <p class="privacy">所有内容仅在浏览器本地处理，不会上传到任何服务器</p>
-    </div>
+        <p class="subtitle" id="status" role="status"></p>
 
-    <div class="container" id="receiver" style="display:none">
-        <h1>快传 QuickPaste</h1>
-        <p class="subtitle">来自电脑的文字</p>
-        <div class="text-display" id="text-display"></div>
-        <button class="btn btn-copy" id="copy-btn">复制文字</button>
-        <div id="error" class="error-box" style="display:none"></div>
-    </div>
+        <section id="editor" hidden>
+            <textarea id="input" aria-label="要发送的文字" aria-describedby="counter"
+                placeholder="在这里输入或粘贴文字…" autocomplete="off"></textarea>
+            <div class="editor-footer">
+                <button class="action" id="clear" disabled>清空</button>
+                <span class="counter" id="counter">0 / 1000</span>
+            </div>
+            <button class="btn" id="generate" disabled>生成二维码</button>
+        </section>
+        <div id="qr-area" hidden>
+            <div id="qr-code"></div>
+            <p class="qr-hint" id="qr-hint"></p>
+        </div>
 
-    <div class="toast" id="toast">已复制到剪贴板</div>
+        <section id="result" hidden>
+            <div class="text-display" id="text-display" dir="auto" tabindex="0"></div>
+            <button class="btn btn-copy" id="copy-btn">复制文字</button>
+        </section>
+        <div id="error" class="error-box" role="alert" hidden></div>
+        <button class="action" id="copy-link" hidden>复制配对链接</button>
+        <button class="action" id="retry" hidden>重新配对</button>
+        <p class="privacy" id="privacy"></p>
+    </main>
 
-    <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+    <div class="toast" id="toast" role="status"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js" crossorigin="anonymous"
+        integrity="sha384-rNlaE5fs9dGIjmxWDALQh/RBAaGRYT5ChrzHo6tRfgrZ36iRFAiquP5g41Jsv+0j"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" crossorigin="anonymous"
+        integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k"></script>
     <script>
     (function() {
         'use strict';
 
-        var MAX_LENGTH = 1000;
-
-        if (typeof pako === 'undefined' || typeof qrcode === 'undefined') {
-            document.body.innerHTML =
-                '<p style="text-align:center;padding:60px 20px;color:#999;font-size:15px">' +
-                '资源加载失败，请刷新页面重试</p>';
-            return;
-        }
+        const MAX_LENGTH = 1000;
+        const IDLE_TIMEOUT = 5 * 60 * 1000;
+        const REQUEST_TIMEOUT = 15000;
+        const MAX_PACKET_SIZE = 12000;
+        const baseUrl = location.origin + location.pathname;
+        const byId = id => document.getElementById(id);
+        const status = byId('status');
+        const input = byId('input');
+        const counter = byId('counter');
+        const submit = byId('generate');
+        const result = byId('result');
+        const display = byId('text-display');
+        const qrArea = byId('qr-area');
+        const retry = byId('retry');
+        const error = byId('error');
+        const privacy = byId('privacy');
+        const encoder = new TextEncoder();
+        const decoder = new TextDecoder();
+        let phone = false;
+        let session = null;
+        let toastTimer;
 
         function toBase64Url(bytes) {
-            var bin = '';
-            for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-            return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            return btoa(String.fromCharCode(...bytes))
+                .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
         }
 
         function fromBase64Url(str) {
-            str = str.replace(/-/g, '+').replace(/_/g, '/');
-            while (str.length % 4) str += '=';
-            var bin = atob(str);
-            var bytes = new Uint8Array(bin.length);
-            for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-            return bytes;
+            const bin = atob(str.replace(/-/g, '+').replace(/_/g, '/'));
+            return Uint8Array.from(bin, char => char.charCodeAt(0));
         }
 
-        function compress(text) {
-            var utf8 = new TextEncoder().encode(text);
-            return toBase64Url(pako.deflate(utf8));
-        }
-
-        function decompress(encoded) {
-            var utf8 = pako.inflate(fromBase64Url(encoded));
-            return new TextDecoder().decode(utf8);
-        }
-
-        function showToast(msg) {
-            var toast = document.getElementById('toast');
-            toast.textContent = msg || '已复制到剪贴板';
+        function showToast(message) {
+            const toast = byId('toast');
+            toast.textContent = message;
             toast.classList.add('show');
-            setTimeout(function() { toast.classList.remove('show'); }, 2000);
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.remove('show'), 2300);
         }
 
-        function copyText(text) {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(text).then(function() {
-                    showToast();
-                }).catch(function() { fallbackCopy(text); });
-            } else {
-                fallbackCopy(text);
-            }
-        }
-
-        function fallbackCopy(text) {
-            var ta = document.createElement('textarea');
-            ta.value = text;
-            ta.style.cssText = 'position:fixed;opacity:0';
-            document.body.appendChild(ta);
-            ta.select();
+        async function copyText(text) {
             try {
-                document.execCommand('copy');
-                showToast();
-            } catch (e) {
-                showToast('复制失败，请长按文字手动复制');
-            }
-            document.body.removeChild(ta);
-        }
-
-        var hash = window.location.hash.slice(1);
-        if (hash) {
-            initReceiver(hash);
-        } else {
-            initSender();
-        }
-
-        function initReceiver(hash) {
-            var receiver = document.getElementById('receiver');
-            var display = document.getElementById('text-display');
-            var copyBtn = document.getElementById('copy-btn');
-            var error = document.getElementById('error');
-
-            receiver.style.display = 'block';
-
-            try {
-                var text = decompress(hash);
-                display.textContent = text;
-                copyBtn.addEventListener('click', function() { copyText(text); });
-            } catch (e) {
-                display.style.display = 'none';
-                copyBtn.style.display = 'none';
-                error.textContent = '无法解析内容，链接可能不完整或已损坏，请重新扫码。';
-                error.style.display = 'block';
-            }
-        }
-
-        function initSender() {
-            var sender = document.getElementById('sender');
-            var input = document.getElementById('input');
-            var counter = document.getElementById('counter');
-            var btn = document.getElementById('generate');
-            var qrArea = document.getElementById('qr-area');
-            var qrCodeEl = document.getElementById('qr-code');
-
-            sender.style.display = 'block';
-
-            if (window.innerWidth > 768) input.focus();
-
-            input.addEventListener('input', function() {
-                var len = input.value.length;
-                counter.textContent = len + ' / ' + MAX_LENGTH;
-                counter.className = 'counter';
-                if (len > MAX_LENGTH) {
-                    counter.classList.add('over');
-                } else if (len > MAX_LENGTH * 0.9) {
-                    counter.classList.add('warning');
-                }
-                btn.disabled = (len === 0 || len > MAX_LENGTH);
-            });
-
-            btn.addEventListener('click', function() {
-                var text = input.value;
-                if (!text || text.length > MAX_LENGTH) return;
-
+                await navigator.clipboard.writeText(text);
+            } catch {
+                const field = document.createElement('textarea');
+                field.value = text;
+                field.style.cssText = 'position:fixed;opacity:0;top:0';
+                document.body.appendChild(field);
+                field.select();
                 try {
-                    var encoded = compress(text);
-                    var url = location.origin + location.pathname + '#' + encoded;
-
-                    qrCodeEl.innerHTML = '';
-                    var qr = qrcode(0, 'L');
-                    qr.addData(url);
-                    qr.make();
-
-                    var img = document.createElement('img');
-                    img.src = qr.createDataURL(8, 4);
-                    img.alt = '二维码';
-                    qrCodeEl.appendChild(img);
-
-                    qrArea.style.display = 'block';
-                    setTimeout(function() {
-                        qrArea.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }, 100);
-                } catch (e) {
-                    showToast('生成失败，请减少文字后重试');
+                    if (!document.execCommand('copy')) throw new Error();
+                } catch {
+                    showToast('复制失败，请手动选择并复制');
+                    return;
+                } finally {
+                    field.remove();
                 }
-            });
+            }
+            showToast('已复制到剪贴板');
         }
+
+        function showText(text) {
+            display.textContent = text;
+            display.scrollTop = 0;
+            result.hidden = false;
+        }
+
+        function showQR(url, pairing) {
+            const qr = qrcode(0, pairing ? 'M' : 'L');
+            qr.addData(url);
+            qr.make();
+            const img = new Image();
+            img.src = qr.createDataURL(4);
+            img.alt = pairing ? '手机扫码配对' : '手机扫码接收文字';
+            byId('qr-code').replaceChildren(img);
+            byId('qr-hint').textContent = pairing
+                ? '配对码 5 分钟内有效，请保持此页面打开'
+                : '打开手机相机，扫码即可查看并复制';
+            byId('copy-link').hidden = !pairing;
+            qrArea.hidden = false;
+        }
+
+        function updateEditor() {
+            const length = Array.from(input.value).length;
+            const over = length > MAX_LENGTH;
+            const pending = Boolean(session?.ready && session.pending);
+            counter.textContent = (over ? '请缩短文字，' : '') + length + ' / ' + MAX_LENGTH;
+            counter.classList.toggle('over', over);
+            counter.classList.toggle('warning', !over && length > MAX_LENGTH * 0.9);
+            input.setAttribute('aria-invalid', over);
+            input.readOnly = pending;
+            byId('clear').disabled = !length || pending;
+            submit.disabled = !length || over || (phone && (!session?.ready || pending || session.delivered));
+            if (phone) {
+                submit.textContent = session?.delivered ? '电脑已收到' : '发送到电脑';
+                if (pending) submit.textContent = '发送中…';
+            } else {
+                submit.textContent = '生成二维码';
+            }
+        }
+
+        function editText() {
+            hideQR();
+            if (session?.delivered) {
+                session.delivered = false;
+                status.textContent = '已连接电脑，可以继续发送';
+            }
+            updateEditor();
+        }
+
+        function generateQR() {
+            try {
+                const encoded = toBase64Url(pako.deflate(encoder.encode(input.value)));
+                showQR(baseUrl + '#' + encoded, false);
+                const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+                qrArea.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'center' });
+            } catch {
+                showToast('内容超出二维码容量，请缩短文字后重试');
+            }
+        }
+
+        function receiveQR(hash) {
+            status.textContent = '来自电脑的文字';
+            try {
+                if (hash.length > 4000) throw new Error();
+                const bytes = pako.inflate(fromBase64Url(hash));
+                if (!bytes?.length) throw new Error();
+                showText(decoder.decode(bytes));
+            } catch {
+                error.textContent = '无法解析内容，链接可能不完整或已损坏，请重新扫码。';
+                error.hidden = false;
+            }
+        }
+
+        // Only the two browsers receive the secret, via the QR fragment. The
+        // relay gets a separate room ID and authenticated ciphertext in each direction.
+        function randomToken() {
+            return toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
+        }
+
+        function hideQR() {
+            qrArea.hidden = true;
+            byId('qr-code').replaceChildren();
+            byId('copy-link').hidden = true;
+        }
+
+        function stopPairing() {
+            if (!session) return;
+            clearTimeout(session.timer);
+            session.controller.abort();
+            session = null;
+        }
+
+        function fail(current, message) {
+            if (session !== current) return;
+            stopPairing();
+            hideQR();
+            status.textContent = message;
+            retry.textContent = phone ? '重试连接' : '重新配对';
+            retry.hidden = Boolean(phone && current.ready);
+            updateEditor();
+        }
+
+        function setDeadline(current, ms, message) {
+            clearTimeout(current.timer);
+            current.timer = setTimeout(() => fail(current, message), ms);
+        }
+
+        async function transfer(current, path, body) {
+            const response = await fetch(current.room + path, {
+                method: body ? 'POST' : 'GET',
+                body,
+                signal: current.controller.signal,
+                cache: 'no-store',
+                credentials: 'omit',
+                referrerPolicy: 'no-referrer',
+                redirect: 'error'
+            });
+            if (!response.ok || Number(response.headers.get('content-length')) > MAX_PACKET_SIZE) {
+                throw new Error('Relay request failed');
+            }
+            return response.text();
+        }
+
+        async function sendPacket(current, path, message) {
+            const iv = crypto.getRandomValues(new Uint8Array(12));
+            const algorithm = { name: 'AES-GCM', iv, additionalData: encoder.encode(path) };
+            const ciphertext = await crypto.subtle.encrypt(algorithm, current.key, encoder.encode(JSON.stringify(message)));
+            const packet = toBase64Url(iv) + toBase64Url(new Uint8Array(ciphertext));
+            await transfer(current, path, packet);
+        }
+
+        async function receivePacket(current, path) {
+            const packet = await transfer(current, path);
+            if (packet.length > MAX_PACKET_SIZE) throw new Error('Invalid packet size');
+            const iv = fromBase64Url(packet.slice(0, 16));
+            const algorithm = { name: 'AES-GCM', iv, additionalData: encoder.encode(path) };
+            const plaintext = await crypto.subtle.decrypt(algorithm, current.key, fromBase64Url(packet.slice(16)));
+            return JSON.parse(decoder.decode(plaintext));
+        }
+
+        // Every successful exchange moves to a fresh path. Scanning a used QR
+        // cannot add a second sender. Only an authenticated receipt counts as delivery.
+        async function exchange(current, text) {
+            const id = randomToken();
+            const pairing = !current.ready;
+            current.pending = true;
+            updateEditor();
+            const unconfirmed = '未收到电脑确认，请在电脑上重新配对后扫码';
+            setDeadline(current, REQUEST_TIMEOUT, pairing ? '配对超时，请确认电脑上的二维码仍有效' : unconfirmed);
+            try {
+                const [receipt] = await Promise.all([
+                    receivePacket(current, 'ack-' + id),
+                    sendPacket(current, current.path, { id, text })
+                ]);
+                if (session !== current) return;
+                if (receipt.id !== id || !/^[\w-]{22}$/.test(receipt.next)) throw new Error();
+                current.path = receipt.next;
+                current.ready = true;
+                current.pending = false;
+                current.delivered = !pairing;
+                status.textContent = pairing ? '已连接电脑，请输入或粘贴文字' : '已送达，修改文字可继续发送';
+                setDeadline(current, IDLE_TIMEOUT, '配对已过期，请重新扫描电脑上的二维码');
+                updateEditor();
+            } catch {
+                fail(current, pairing ? '配对失败，请检查网络后重试' : unconfirmed);
+            }
+        }
+
+        async function listen(current) {
+            while (session === current) {
+                setDeadline(current, IDLE_TIMEOUT, current.ready ? '连接已过期，可重新配对' : '配对码已过期，请重新配对');
+                const { id, text } = await receivePacket(current, current.path);
+                if (session !== current) return;
+                if (!/^[\w-]{22}$/.test(id)) throw new Error();
+                if (!current.ready) {
+                    if (text !== undefined) throw new Error();
+                    current.ready = true;
+                    hideQR();
+                    retry.textContent = '重新配对';
+                    status.textContent = '手机已连接，等待发送文字…';
+                } else {
+                    if (typeof text !== 'string' || !text || Array.from(text).length > MAX_LENGTH) throw new Error();
+                    showText(text);
+                    status.textContent = '收到来自手机的文字';
+                }
+                current.path = randomToken();
+                setDeadline(current, REQUEST_TIMEOUT, '手机连接已中断，请重新配对');
+                await sendPacket(current, 'ack-' + id, { id, next: current.path });
+            }
+        }
+
+        async function startPairing() {
+            const current = { controller: new AbortController(), path: 'pair' };
+            session = current;
+            status.textContent = phone ? '正在连接电脑…' : '正在生成配对码…';
+            updateEditor();
+            if (!crypto.subtle) {
+                fail(current, '请在浏览器中通过 HTTPS 打开本页');
+                return;
+            }
+            try {
+                const secret = phone ? fromBase64Url(location.hash.slice('#send='.length))
+                    : crypto.getRandomValues(new Uint8Array(32));
+                const [key, digest] = await Promise.all([
+                    crypto.subtle.importKey('raw', secret, 'AES-GCM', false, ['encrypt', 'decrypt']),
+                    crypto.subtle.digest('SHA-256', secret)
+                ]);
+                if (session !== current) return;
+                current.key = key;
+                current.room = 'https://ppng.io/quickpaste/' + toBase64Url(new Uint8Array(digest)) + '/';
+                if (phone) {
+                    await exchange(current);
+                    return;
+                }
+                current.url = baseUrl + '#send=' + toBase64Url(secret);
+                showQR(current.url, true);
+                status.textContent = '用手机相机扫码，打开网页后发送文字';
+                retry.textContent = '刷新二维码';
+                retry.hidden = false;
+                await listen(current);
+            } catch {
+                fail(current, '连接中断，请检查网络后重新配对');
+            }
+        }
+
+        function openPage() {
+            stopPairing();
+            hideQR();
+            const route = location.hash.slice(1);
+            const sender = route.startsWith('send=');
+            if (sender !== phone) input.value = '';
+            phone = sender;
+            const desktop = !route || route === 'mobile2pc';
+            const reverse = route === 'mobile2pc' || phone;
+            byId('directions').hidden = !desktop;
+            byId('to-phone').setAttribute('aria-pressed', !reverse);
+            byId('to-pc').setAttribute('aria-pressed', reverse);
+            byId('editor').hidden = true;
+            error.hidden = true;
+            retry.hidden = true;
+            result.hidden = true;
+            display.textContent = '';
+            privacy.textContent = '';
+
+            if (phone && !/^send=[A-Za-z0-9_-]{43}$/.test(route)) {
+                status.textContent = '配对链接不完整，请重新扫描电脑上的二维码';
+            } else if (reverse) {
+                byId('editor').hidden = !phone;
+                privacy.textContent = '文字在设备端加密，ppng.io 仅中转密文';
+                startPairing();
+            } else if (route) {
+                receiveQR(route);
+            } else {
+                byId('editor').hidden = false;
+                privacy.textContent = '文字在本地生成二维码，不会上传到服务器';
+                status.textContent = '电脑输入文字，手机扫码复制';
+                updateEditor();
+                if (window.innerWidth > 768) input.focus();
+            }
+        }
+
+        input.addEventListener('input', editText);
+        byId('clear').onclick = () => {
+            input.value = '';
+            editText();
+            input.focus();
+        };
+        submit.onclick = () => {
+            if (phone) exchange(session, input.value);
+            else generateQR();
+        };
+        byId('copy-btn').onclick = () => copyText(display.textContent);
+        byId('copy-link').onclick = () => copyText(session.url);
+        retry.onclick = openPage;
+        byId('to-phone').onclick = () => { location.hash = ''; };
+        byId('to-pc').onclick = () => { location.hash = 'mobile2pc'; };
+
+        if (typeof pako === 'undefined' || typeof qrcode === 'undefined') {
+            error.textContent = '资源加载失败，请刷新页面重试';
+            error.hidden = false;
+            return;
+        }
+        window.addEventListener('hashchange', openPage);
+        window.addEventListener('pagehide', stopPairing);
+        window.addEventListener('pageshow', event => {
+            if (event.persisted) openPage();
+        });
+        openPage();
     })();
     </script>
 </body>
